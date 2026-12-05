@@ -1,8 +1,10 @@
-# Copydesk
+<h1><img src="docs/brand/copydesk-lockup-midnight.svg" alt="Copydesk" width="413"></h1>
 
 Review and revise Studio specifications and plans in Neovim. Copydesk opens full documents from the owning conversation, sends selected text and comments back to that conversation, and shows what changed after Studio responds.
 
 Studio is the first host. It owns the drafts, conversation, validation, and approvals. Copydesk provides the editor connection and also works with other hosts that implement its interfaces.
+
+See the [Copydesk brand sheet](docs/brand/README.md) for the pen nib and its Neovim glyph.
 
 ## Use Copydesk with Studio
 
@@ -49,6 +51,8 @@ Use `opts = {}` for the defaults. Each action takes a replacement key sequence o
 | `resolve` | `<localleader>sm` | Adopt the incoming revision after merging. |
 | `reload` | `<localleader>sl` | Confirm before discarding local edits. |
 | `reconnect` | `<localleader>sx` | Reconnect to the same host session. |
+
+The document winbar shows a copper pen nib in Nerd Font terminals. Set `vim.g.have_nerd_font = false` for a text-only label.
 
 The Lua actions remain available for custom integrations. `User CopydeskAttach` fires after a document buffer and its mappings are ready. Its `event.data.buf` field contains the buffer number.
 
