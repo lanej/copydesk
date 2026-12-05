@@ -187,6 +187,9 @@ local function window_status(window, document)
 end
 
 local function enter_document_window(buffer)
+	if state.stopped then
+		return
+	end
 	local window = vim.api.nvim_get_current_win()
 	if state.windows[window] and state.windows[window].buffer == buffer then
 		return
@@ -461,14 +464,16 @@ local function create_document(snapshot, projection_path)
 	vim.bo[buffer].filetype = "markdown"
 	vim.bo[buffer].undofile = false
 	vim.b[buffer].editor_interop_document_ref = vim.deepcopy(snapshot.ref)
-	vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
+	-- BufLeave precedes Neovim caching the document's window options. A
+	-- following WinLeave means the document may stay visible in an inactive split.
+	vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "WinEnter", "WinLeave" }, {
 		group = state.group,
 		buffer = buffer,
 		callback = function()
 			enter_document_window(buffer)
 		end,
 	})
-	vim.api.nvim_create_autocmd("BufWinLeave", {
+	vim.api.nvim_create_autocmd({ "BufLeave", "BufWinLeave" }, {
 		group = state.group,
 		buffer = buffer,
 		callback = function()

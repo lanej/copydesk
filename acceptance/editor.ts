@@ -695,6 +695,33 @@ try {
     doc +
       "return { text = vim.api.nvim_buf_get_lines(d.buffer, 0, -1, false), status = vim.wo.winbar, marks = vim.api.nvim_buf_get_extmarks(d.buffer, vim.api.nvim_get_namespaces().EditorDocuments, 0, -1, {details = true}), init = vim.g.editor_acceptance_init }",
   );
+  const restored = await lua(
+    doc +
+      `
+      local source = vim.api.nvim_get_current_win()
+      vim.cmd("split")
+      local scratch = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_set_current_buf(scratch)
+      vim.api.nvim_set_current_win(source)
+      vim.cmd("wincmd p")
+      local inactive = vim.wo[source].winbar
+      vim.cmd("close")
+      require("copydesk").stop()
+      local stopped = vim.wo.winbar
+      vim.api.nvim_set_current_buf(scratch)
+      vim.api.nvim_set_current_buf(d.buffer)
+      return {
+        inactiveMark = inactive:find("CopydeskNib", 1, true) ~= nil,
+        stopped = stopped,
+        reopened = vim.wo.winbar,
+      }
+      `,
+  );
+  assert.deepEqual(restored, {
+    inactiveMark: true,
+    stopped: "User window",
+    reopened: "User window",
+  });
   await writeFile(
     join(output, "native-state.json"),
     JSON.stringify(evidence, null, 2),
