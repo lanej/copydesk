@@ -18,6 +18,7 @@ local client_factory = require("copydesk_client")
 local comment_prompt = require("copydesk_prompt")
 local keymaps = require("copydesk_keymaps")
 local mappings = keymaps.resolve()
+local pen_nib = vim.fn.nr2char(0xEE75) -- nf-fa-pen_nib
 
 local function notify(message, level)
 	vim.notify("Copydesk: " .. message, level or vim.log.levels.INFO)
@@ -171,13 +172,24 @@ local function restore_window(window)
 	state.windows[window] = nil
 end
 
+local function define_highlights()
+	vim.api.nvim_set_hl(0, "CopydeskNib", { fg = "#DDA783", ctermfg = 180, default = true })
+	vim.api.nvim_set_hl(0, "EditorDocumentStatus", { link = "Comment", default = true })
+	vim.api.nvim_set_hl(0, "EditorDocumentPending", { link = "DiagnosticWarn", default = true })
+	vim.api.nvim_set_hl(0, "EditorDocumentAnswer", { link = "DiagnosticInfo", default = true })
+end
+
 local function window_status(window, document)
 	local label = " Copydesk · " .. status(document, true) .. " · " .. compact(document.title, 80)
 	local highlight = document.incoming and "EditorDocumentPending" or "EditorDocumentStatus"
-	vim.wo[window].winbar = "%#" .. highlight .. "#" .. label:gsub("%%", "%%%%")
+	local mark = vim.g.have_nerd_font == false and "" or ("%#CopydeskNib#" .. pen_nib)
+	vim.wo[window].winbar = mark .. "%#" .. highlight .. "#" .. label:gsub("%%", "%%%%")
 end
 
 local function enter_document_window(buffer)
+	if state.stopped then
+		return
+	end
 	local window = vim.api.nvim_get_current_win()
 	if state.windows[window] and state.windows[window].buffer == buffer then
 		return
@@ -452,14 +464,16 @@ local function create_document(snapshot, projection_path)
 	vim.bo[buffer].filetype = "markdown"
 	vim.bo[buffer].undofile = false
 	vim.b[buffer].editor_interop_document_ref = vim.deepcopy(snapshot.ref)
-	vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter" }, {
+	-- BufLeave precedes Neovim caching the document's window options. A
+	-- following WinLeave means the document may stay visible in an inactive split.
+	vim.api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "WinEnter", "WinLeave" }, {
 		group = state.group,
 		buffer = buffer,
 		callback = function()
 			enter_document_window(buffer)
 		end,
 	})
-	vim.api.nvim_create_autocmd("BufWinLeave", {
+	vim.api.nvim_create_autocmd({ "BufLeave", "BufWinLeave" }, {
 		group = state.group,
 		buffer = buffer,
 		callback = function()
@@ -942,10 +956,9 @@ function M.attach(connection)
 		state.client.paths = prior_client.paths
 	end
 	state.group = state.group or vim.api.nvim_create_augroup("EditorDocuments", { clear = true })
-	vim.api.nvim_set_hl(0, "EditorDocumentStatus", { link = "Comment", default = true })
-	vim.api.nvim_set_hl(0, "EditorDocumentPending", { link = "DiagnosticWarn", default = true })
-	vim.api.nvim_set_hl(0, "EditorDocumentAnswer", { link = "DiagnosticInfo", default = true })
+	define_highlights()
 	local lifecycle = vim.api.nvim_create_augroup("EditorInteropConnection", { clear = true })
+	vim.api.nvim_create_autocmd("ColorScheme", { group = lifecycle, callback = define_highlights })
 	vim.api.nvim_create_autocmd("VimLeavePre", { group = lifecycle, callback = M.stop })
 	vim.api.nvim_create_autocmd("WinClosed", {
 		group = lifecycle,
