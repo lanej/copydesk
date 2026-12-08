@@ -229,6 +229,41 @@ try {
   );
   await lua(doc + "vim.api.nvim_set_current_buf(d.buffer); return true");
   assert.equal(await lua(doc + "return vim.bo[d.buffer].filetype"), "markdown");
+  const winbarIdentity = await lua(
+    doc +
+      `
+      local function rendered()
+        return vim.api.nvim_eval_statusline(vim.wo.winbar, {use_winbar = true}).str
+      end
+      vim.cmd("colorscheme default")
+      local symbol = vim.fn.nr2char(0xEE75)
+      local result = {
+        branded = vim.startswith(rendered(), symbol .. " Copydesk ·"),
+        cells = vim.fn.strdisplaywidth(symbol),
+        color = vim.api.nvim_get_hl(0, {name = "CopydeskNib"}).fg,
+      }
+      local scratch = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_set_current_buf(scratch)
+      result.restored = vim.wo.winbar
+      vim.g.have_nerd_font = false
+      vim.api.nvim_set_current_buf(d.buffer)
+      result.textOnly = vim.startswith(vim.trim(rendered()), "Copydesk ·")
+      vim.g.have_nerd_font = nil
+      vim.api.nvim_set_current_buf(scratch)
+      vim.api.nvim_set_current_buf(d.buffer)
+      vim.api.nvim_buf_delete(scratch, {force = true})
+      result.reattached = vim.startswith(rendered(), symbol .. " Copydesk ·")
+      return result
+      `,
+  );
+  assert.deepEqual(winbarIdentity, {
+    branded: true,
+    cells: 1,
+    color: 0xdda783,
+    restored: "User window",
+    textOnly: true,
+    reattached: true,
+  });
   assert.equal(
     await lua(
       doc +
@@ -530,6 +565,33 @@ try {
     doc +
       "return { text = vim.api.nvim_buf_get_lines(d.buffer, 0, -1, false), status = vim.wo.winbar, marks = vim.api.nvim_buf_get_extmarks(d.buffer, vim.api.nvim_get_namespaces().EditorDocuments, 0, -1, {details = true}), init = vim.g.editor_acceptance_init }",
   );
+  const restored = await lua(
+    doc +
+      `
+      local source = vim.api.nvim_get_current_win()
+      vim.cmd("split")
+      local scratch = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_set_current_buf(scratch)
+      vim.api.nvim_set_current_win(source)
+      vim.cmd("wincmd p")
+      local inactive = vim.wo[source].winbar
+      vim.cmd("close")
+      require("copydesk").stop()
+      local stopped = vim.wo.winbar
+      vim.api.nvim_set_current_buf(scratch)
+      vim.api.nvim_set_current_buf(d.buffer)
+      return {
+        inactiveMark = inactive:find("CopydeskNib", 1, true) ~= nil,
+        stopped = stopped,
+        reopened = vim.wo.winbar,
+      }
+      `,
+  );
+  assert.deepEqual(restored, {
+    inactiveMark: true,
+    stopped: "User window",
+    reopened: "User window",
+  });
   await writeFile(join(output, "native-state.json"), JSON.stringify(evidence, null, 2));
   await writeFile(
     join(output, "report.json"),
